@@ -1,0 +1,6 @@
+{
+  "name":"cartnova-backend",
+  "private":true,
+  "scripts":{"start":"node src/server.js","dev":"node --watch src/server.js","seed":"node src/seed.js"},
+  "dependencies":{"express":"latest","cors":"latest","mongoose":"latest","dotenv":"latest","cloudinary":"latest","multer":"latest"}
+}

@@ -1,0 +1,2 @@
+import React from'react';export default function ProductCard({p,onAdd,onOpen,onBuy}){return <article className="product"><div className="photo" onClick={onOpen}><img src={p[4]}/></div><small>{p[5]}</small><h3>{p[0]}</h3><div className="price">₹{p[2].toLocaleString()} <del>₹{p[3].toLocaleString()}</del></div><div className="product-actions"><button className="add" onClick={onAdd}>Add to cart</button><button className="buy-now" onClick={onBuy}>Buy now</button></div></article>}
+

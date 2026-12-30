@@ -1,0 +1,10 @@
+{
+  "name":"cartnova-frontend-workspace",
+  "private":true,
+  "scripts":{
+    "dev":"npm --prefix customer-web run dev",
+    "customer":"npm --prefix customer-web run dev",
+    "admin":"npm --prefix admin-panel run dev",
+    "vendor":"npm --prefix vendor-panel run dev"
+  }
+}
