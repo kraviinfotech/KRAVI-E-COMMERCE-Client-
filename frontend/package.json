@@ -1,9 +1,16 @@
 {
-  "name":"cartnova-frontend-workspace",
-  "private":true,
-  "scripts":{
-    "dev":"vite --config vite.config.js",
-    "build":"vite build --config vite.config.js",
-    "preview":"vite preview --config vite.config.js"
+  "name": "cartnova-frontend-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "vite --config src/vite.config.mjs",
+    "build": "vite build --config src/vite.config.mjs",
+    "preview": "vite preview --config src/vite.config.mjs"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
   }
 }
