@@ -28,6 +28,7 @@ const groups = {
 };
 
 const categoryRouteMap = {
+  Fashion: 'Fashion',
   'Sports Running Shoes': 'Footwear',
   'Casual Sneakers': 'Footwear',
   'Leather Loafers': 'Footwear',
@@ -37,16 +38,19 @@ const categoryRouteMap = {
   'Face Care Combo': 'Beauty & Personal Care',
   'Skin Care': 'Beauty & Personal Care',
   'Hair Care': 'Beauty & Personal Care',
+  'Beauty & Personal Care': 'Beauty & Personal Care',
   'Basmati Rice': 'Grocery & Essentials',
   'Organic Green Tea': 'Grocery & Essentials',
   'Cold Pressed Oil': 'Grocery & Essentials',
+  'Grocery & Essentials': 'Grocery & Essentials',
   'Digital Air Fryer 4.5L': 'Home & Kitchen',
   'Kitchen Appliances': 'Home & Kitchen',
   'Home Decor': 'Home & Kitchen',
+  'Home & Kitchen': 'Home & Kitchen',
   'Watches & Accessories': 'Watches & Accessories',
   'Bags & Luggage': 'Bags & Luggage',
   Sunglasses: 'Watches & Accessories',
-  Accessories: 'Watches & Accessories',
+  Accessories: 'Accessories',
 };
 
 export default function Header({ q, setQ, cart, wishlist = [], setView, user }) {

@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SlidersHorizontal, ChevronDown, X, Sparkles, Tag, Truck } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 
 const FILTER_CATEGORIES = [
   'All',
+  'Fashion',
   "Men's Fashion",
   "Women's Fashion",
   "Kids' Wear",
@@ -13,7 +14,22 @@ const FILTER_CATEGORIES = [
   'Grocery & Essentials',
   'Home & Kitchen',
   'Watches & Accessories',
+  'Bags & Luggage',
 ];
+
+const CATEGORY_GROUPS = {
+  Fashion: ["Men's Fashion", "Women's Fashion", "Kids' Wear"],
+  Beauty: ['Beauty & Personal Care'],
+  Grocery: ['Grocery & Essentials'],
+  Accessories: ['Watches & Accessories', 'Bags & Luggage'],
+};
+
+function matchesCat(productCat, target) {
+  if (!target || target === 'All') return true;
+  if (productCat === target) return true;
+  const group = CATEGORY_GROUPS[target];
+  return Array.isArray(group) && group.includes(productCat);
+}
 
 const BANNER_PREVIEW_IMGS = [
   { src: '/p0.png', label: 'Fashion' },
@@ -33,15 +49,19 @@ export default function ProductList({
   wishlist = [],
   onToggleWishlist,
 }) {
-  const [category, setCategory] = useState('All');
+  const [category, setCategory] = useState(activeCategory || 'All');
   const [maxPrice, setMaxPrice] = useState(50000);
   const [rating, setRating] = useState(0);
   const [sort, setSort] = useState('featured');
   const [mobileFilters, setMobileFilters] = useState(false);
 
+  useEffect(() => {
+    setCategory(activeCategory || 'All');
+  }, [activeCategory]);
+
   const filtered = useMemo(() => {
     let out = items.filter(
-      (p) => (category === 'All' || p[1] === category) && p[2] <= maxPrice && p[6] >= rating
+      (p) => matchesCat(p[1], category) && Number(p[2]) <= maxPrice && Number(p[6]) >= rating
     );
     if (sort === 'price-low') out = [...out].sort((a, b) => a[2] - b[2]);
     if (sort === 'price-high') out = [...out].sort((a, b) => b[2] - a[2]);
@@ -54,9 +74,10 @@ export default function ProductList({
     setMaxPrice(50000);
     setRating(0);
     setSort('featured');
+    if (activeCategory) setView('listing');
   };
 
-  const headingTitle = activeCategory || (category !== 'All' ? category : 'All Products');
+  const headingTitle = category !== 'All' ? category : 'All Products';
   const isWishlisted = (p) => wishlist.some((w) => w[0] === p[0] && w[9] === p[9]);
 
   return (

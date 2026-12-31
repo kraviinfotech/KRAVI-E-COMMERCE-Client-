@@ -288,6 +288,35 @@ export default function Home({
     return filtered.slice(0, 6);
   }, [items, activeTab, selectedCats, maxPrice, minRating, hasActiveFilters]);
 
+  const filteredVendorProducts = useMemo(() => {
+    const allowedByTab = TAB_CATEGORY_MAP[activeTab];
+    const allowedBySidebar =
+      selectedCats.length > 0
+        ? SIDEBAR_CATEGORIES.filter((c) => selectedCats.includes(c.label)).flatMap((c) => c.match)
+        : null;
+
+    const shownNames = new Set(
+      displayedProducts.map((d) => d.product[0]?.toLowerCase().trim())
+    );
+    const shownImages = new Set(
+      displayedProducts.map((d) => d.product[4])
+    );
+
+    return vendorProducts.filter((product) => {
+      const cat = product[1];
+      const price = Number(product[2]) || 0;
+      const rating = Number(product[6]) || 0;
+      const normName = product[0]?.toLowerCase().trim();
+
+      if (shownNames.has(normName) || shownImages.has(product[4])) return false;
+      if (allowedByTab && !allowedByTab.includes(cat)) return false;
+      if (allowedBySidebar && !allowedBySidebar.includes(cat)) return false;
+      if (price > maxPrice) return false;
+      if (rating < minRating) return false;
+      return true;
+    });
+  }, [vendorProducts, displayedProducts, activeTab, selectedCats, maxPrice, minRating]);
+
   const isWishlisted = (p) => wishlist.some((w) => w[0] === p[0] && w[9] === p[9]);
 
   return (
@@ -594,7 +623,7 @@ export default function Home({
               <div className="section-header-row">
                 <h2 className="bar-title">
                   <span className="coral-bar" />
-                  New from Our Vendors
+                  New from Our Vendors ({filteredVendorProducts.length})
                 </h2>
                 <button
                   type="button"
@@ -604,20 +633,29 @@ export default function Home({
                   View All Products <ArrowRight size={14} />
                 </button>
               </div>
-              <div className="vendor-live-grid">
-                {vendorProducts.slice(0, 12).map((product, idx) => (
-                  <ProductCard
-                    key={product[9] || `vendor-${idx}`}
-                    p={product}
-                    subtitle={product[5] || product[1]}
-                    reviewsLabel="New"
-                    wishlisted={isWishlisted(product)}
-                    onToggleWishlist={onToggleWishlist}
-                    onAdd={() => onAdd(product)}
-                    onOpen={() => onOpenProduct?.(product)}
-                  />
-                ))}
-              </div>
+              {filteredVendorProducts.length > 0 ? (
+                <div className="vendor-live-grid">
+                  {filteredVendorProducts.slice(0, 30).map((product, idx) => (
+                    <ProductCard
+                      key={product[9] || `vendor-${idx}`}
+                      p={product}
+                      subtitle={product[5] || product[1]}
+                      reviewsLabel="New"
+                      wishlisted={isWishlisted(product)}
+                      onToggleWishlist={onToggleWishlist}
+                      onAdd={() => onAdd(product)}
+                      onOpen={() => onOpenProduct?.(product)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="trending-empty">
+                  <p>No vendor products match the selected filters.</p>
+                  <button type="button" className="hero-cta" onClick={resetFilters}>
+                    Reset Filters
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </div>
