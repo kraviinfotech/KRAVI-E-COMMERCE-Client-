@@ -1,0 +1,1 @@
+const Product=require('../shared/product.model');exports.getPlatformSummary=async()=>({products:await Product.countDocuments({isActive:true}),pendingProducts:await Product.countDocuments({status:'pending'})});
