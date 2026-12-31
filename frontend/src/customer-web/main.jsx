@@ -14,10 +14,24 @@ import Checkout from './pages/Checkout';
 import ProductCard from './components/ProductCard';
 import { readMarketplace } from './store/marketplaceStore';
 
+const CATEGORY_GROUPS = {
+  Fashion: ["Men's Fashion", "Women's Fashion", "Kids' Wear"],
+  Beauty: ['Beauty & Personal Care'],
+  Grocery: ['Grocery & Essentials'],
+  Accessories: ['Watches & Accessories', 'Bags & Luggage'],
+};
+
+function matchesCategory(productCat, target) {
+  if (!target || target === 'All') return true;
+  if (productCat === target) return true;
+  const group = CATEGORY_GROUPS[target];
+  return Array.isArray(group) && group.includes(productCat);
+}
+
 function App() {
   const saved = JSON.parse(sessionStorage.getItem('cartnova-session') || 'null');
   const [view, setView] = useState(
-    location.hash.slice(1) ||
+    decodeURIComponent(location.hash.slice(1)) ||
       (saved?.user?.role === 'vendor'
         ? 'vendor'
         : saved?.user?.role === 'admin'
@@ -72,7 +86,7 @@ function App() {
   };
 
   useEffect(() => {
-    const h = () => setView(location.hash.slice(1) || 'home');
+    const h = () => setView(decodeURIComponent(location.hash.slice(1)) || 'home');
     addEventListener('popstate', h);
     return () => removeEventListener('popstate', h);
   }, []);
@@ -95,13 +109,16 @@ function App() {
     ]);
 
   const catalog = [...marketProducts, ...products];
-  const active = view.startsWith('category:') ? view.slice(9) : '';
-  const items = catalog.filter(
+  const active = view.startsWith('category:') ? decodeURIComponent(view.slice(9)) : '';
+  const searchLower = q.trim().toLowerCase();
+  const searchedCatalog = catalog.filter(
     (p) =>
-      (!active || p[1] === active) &&
-      (p[0].toLowerCase().includes(q.toLowerCase()) ||
-        p[1].toLowerCase().includes(q.toLowerCase()))
+      !searchLower ||
+      p[0].toLowerCase().includes(searchLower) ||
+      p[1].toLowerCase().includes(searchLower) ||
+      (p[5] || '').toLowerCase().includes(searchLower)
   );
+  const items = searchedCatalog.filter((p) => matchesCategory(p[1], active));
 
   const handleLogout = () => {
     sessionStorage.removeItem('cartnova-session');
@@ -156,7 +173,7 @@ function App() {
 
       {(view === 'listing' || view.startsWith('category:')) && (
         <ProductList
-          items={items}
+          items={searchedCatalog}
           activeCategory={active}
           onAdd={(p) => setCart((prev) => [...prev, p])}
           setView={route}
