@@ -16,11 +16,11 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
-  readMarketplace,
   readAddresses,
   saveAddress,
   deleteAddress,
 } from '../store/marketplaceStore';
+import useMarketplaceSync from '../hooks/useMarketplaceSync';
 import { detectCurrentLocation } from '../utils/location';
 
 const STEPS = [
@@ -45,8 +45,8 @@ export default function Account({
 }) {
   const [section, setSection] = useState('orders');
   const [orderTab, setOrderTab] = useState('All');
-  const [orders, setOrders] = useState(() => readMarketplace().orders);
-  const userKey = user?.mobile || 'guest';
+  const { orders } = useMarketplaceSync();
+  const userKey = user?.mobile || user?.email || 'guest';
   const [addresses, setAddresses] = useState(() => readAddresses(userKey));
   const [showAddrForm, setShowAddrForm] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -70,22 +70,6 @@ export default function Account({
   useEffect(() => {
     setAddresses(readAddresses(userKey));
   }, [userKey]);
-
-  useEffect(() => {
-    const sync = () => setOrders(readMarketplace().orders);
-    window.addEventListener('cartnova-marketplace-updated', sync);
-    window.addEventListener('storage', sync);
-    let ch;
-    try {
-      ch = new BroadcastChannel('cartnova-sync');
-      ch.onmessage = sync;
-    } catch {}
-    return () => {
-      window.removeEventListener('cartnova-marketplace-updated', sync);
-      window.removeEventListener('storage', sync);
-      ch?.close();
-    };
-  }, []);
 
   const myOrders = user?.mobile
     ? orders.filter(

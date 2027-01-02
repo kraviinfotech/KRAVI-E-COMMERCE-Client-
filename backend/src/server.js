@@ -1,10 +1,56 @@
-require('dotenv').config({path:require('path').join(__dirname,'../.env')});const express=require('express');const cors=require('cors');const{connectDatabase}=require('./modules/shared/database');const Product=require('./modules/shared/product.model');const Category=require('./modules/shared/category.model');const app=express();app.use(cors());app.use(express.json());
-app.get('/api/v1/health',(req,res)=>res.json({success:true,service:'cartnova-api',database:require('mongoose').connection.readyState===1?'connected':'not-connected'}));
-app.get('/api/v1/categories',async(req,res,next)=>{try{res.json({success:true,data:await Category.find({isActive:true}).sort('name')})}catch(e){next(e)}});
-app.get('/api/v1/products',async(req,res,next)=>{try{const q=(req.query.q||'').trim();const filter={isActive:true,status:'approved'};if(q)filter.$text={$search:q};const data=await Product.find(filter).populate('category','name slug').limit(50).sort({createdAt:-1});res.json({success:true,data})}catch(e){next(e)}});
-app.get('/api/v1/vendors/:vendorId/products',async(req,res,next)=>{try{const data=await Product.find({vendorName:req.params.vendorId,isActive:true}).populate('category','name slug').sort({createdAt:-1});res.json({success:true,data})}catch(e){next(e)}});
-app.post('/api/v1/vendors/:vendorId/products',async(req,res,next)=>{try{const{category,...body}=req.body;const cat=await Category.findOne({$or:[{slug:category.toLowerCase().replace(/[^a-z0-9]+/g,'-')},{name:category}]});if(!cat)return res.status(400).json({success:false,message:'Valid category is required'});const product=await Product.create({...body,category:cat._id,vendorName:req.params.vendorId,slug:`${body.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}-${Date.now()}`,sku:body.sku||`VN-${Date.now()}`,status:'approved',isActive:true});res.status(201).json({success:true,data:await product.populate('category','name slug')})}catch(e){next(e)}});
-app.post('/api/v1/auth/login',async(req,res)=>{const{mobile,password,role,name}=req.body;if(!mobile||!password||!['customer','vendor','admin'].includes(role))return res.status(400).json({success:false,message:'Mobile, password and role are required'});res.json({success:true,data:{accessToken:`demo-${role}-${Date.now()}`,user:{mobile,password,role,name:name||`CartNova ${role[0].toUpperCase()+role.slice(1)}`}}})});
-app.post('/api/v1/auth/forgot-password',async(req,res)=>{const{mobile}=req.body;if(!mobile)return res.status(400).json({success:false,message:'Mobile number is required'});res.json({success:true,message:'OTP sent successfully',demoOtp:'123456'})});app.post('/api/v1/auth/reset-password',async(req,res)=>{const{mobile,otp,newPassword}=req.body;if(!mobile||otp!=='123456'||!newPassword)return res.status(400).json({success:false,message:'Valid mobile, OTP and new password are required'});res.json({success:true,message:'Password reset successfully'})});
-app.use((e,req,res,next)=>{console.error(e);res.status(500).json({success:false,message:'Internal server error'})});
-connectDatabase().then(()=>app.listen(process.env.PORT||5000,()=>console.log('CartNova API running on http://localhost:'+(process.env.PORT||5000)))).catch(e=>{console.error('Database connection failed:',e.message);process.exit(1)});
+require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
+const express = require('express');
+const cors = require('cors');
+const mongoose = require('mongoose');
+const { connectDatabase } = require('./config/database');
+const authRoutes = require('./routes/auth.routes');
+const catalogRoutes = require('./routes/catalog.routes');
+const vendorRoutes = require('./routes/vendor.routes');
+const adminRoutes = require('./routes/admin.routes');
+const orderRoutes = require('./routes/order.routes');
+const uploadRoutes = require('./routes/upload.routes');
+const paymentRoutes = require('./routes/payment.routes');
+const shippingRoutes = require('./routes/shipping.routes');
+const storefrontRoutes = require('./routes/storefront.routes');
+const { getIntegrationsStatus } = require('./integrations');
+const { startNotificationWorker } = require('./workers/notification.worker');
+const { notFoundHandler, errorHandler } = require('./middleware/error.middleware');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get('/api/v1/health', (req, res) =>
+  res.json({
+    success: true,
+    service: 'cartnova-api',
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'not-connected',
+    integrations: getIntegrationsStatus(),
+  }),
+);
+
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1', catalogRoutes);
+app.use('/api/v1/vendors', vendorRoutes);
+app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/orders', orderRoutes);
+app.use('/api/v1/upload', uploadRoutes);
+app.use('/api/v1/payments', paymentRoutes);
+app.use('/api/v1/shipping', shippingRoutes);
+app.use('/api/v1/storefront', storefrontRoutes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+startNotificationWorker();
+
+connectDatabase()
+  .then(() =>
+    app.listen(process.env.PORT || 5000, () =>
+      console.log('CartNova API running on http://localhost:' + (process.env.PORT || 5000)),
+    ),
+  )
+  .catch((e) => {
+    console.error('Database connection failed:', e.message);
+    process.exit(1);
+  });

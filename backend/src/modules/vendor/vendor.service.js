@@ -1,1 +1,0 @@
-const Product=require('../shared/product.model');exports.getVendorProducts=vendorName=>Product.find({vendorName,isActive:true}).populate('category','name slug').sort({createdAt:-1});exports.createVendorProduct=(vendorName,data)=>Product.create({...data,vendorName});

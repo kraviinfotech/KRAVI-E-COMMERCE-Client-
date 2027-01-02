@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -8,36 +8,12 @@ import {
   Store,
   LayoutDashboard,
 } from 'lucide-react';
-
-const USERS_KEY = 'cartnova-users';
-
-function readKnownUsers() {
-  try {
-    return JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveKnownUser(entry) {
-  try {
-    const list = readKnownUsers();
-    const idLower = entry.identifier.toLowerCase();
-    const idx = list.findIndex(
-      (u) => u.identifier.toLowerCase() === idLower && u.role === entry.role
-    );
-    const next =
-      idx >= 0
-        ? list.map((u, i) => (i === idx ? { ...u, ...entry } : u))
-        : [entry, ...list];
-    localStorage.setItem(USERS_KEY, JSON.stringify(next));
-  } catch {}
-}
+import { authService } from '../services/authService';
+import { getLastRole, saveSession, setLastRole } from '../store/authStore';
 
 export default function RoleLogin({ setView, onLogin }) {
-  const knownUsers = useMemo(() => readKnownUsers(), []);
-  const [mode, setMode] = useState(knownUsers.length > 0 ? 'login' : 'register');
-  const [role, setRole] = useState('customer');
+  const [mode, setMode] = useState('login');
+  const [role, setRole] = useState(() => getLastRole());
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -52,33 +28,18 @@ export default function RoleLogin({ setView, onLogin }) {
   ];
   const active = roles.find((x) => x[0] === role) || roles[0];
 
-  const findKnown = (idVal, targetRole) => {
-    const clean = idVal.trim().toLowerCase();
-    return readKnownUsers().find(
-      (u) => u.identifier.toLowerCase() === clean && u.role === targetRole
-    );
-  };
-
   async function forgot() {
     if (!identifier.trim()) {
       setError('Enter your mobile number or email first');
       return;
     }
     try {
-      const r = await fetch('http://localhost:5000/api/v1/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile: identifier.trim() }),
-      });
-      const x = await r.json();
-      if (!r.ok) return setError(x.message || 'Unable to send OTP');
-      setOtp(x.demoOtp || '123456');
+      const x = await authService.forgotPassword({ identifier: identifier.trim(), role });
+      setOtp(x.demoOtp || '');
       setMode('reset');
-      setError('OTP received and filled automatically');
-    } catch {
-      setOtp('123456');
-      setMode('reset');
-      setError('Demo OTP (123456) filled automatically');
+      setError(x.demoOtp ? 'OTP received and filled automatically' : 'OTP sent to your account');
+    } catch (err) {
+      setError(err.message || 'Unable to send OTP');
     }
   }
 
@@ -88,20 +49,17 @@ export default function RoleLogin({ setView, onLogin }) {
 
     if (mode === 'reset') {
       try {
-        const r = await fetch('http://localhost:5000/api/v1/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mobile: identifier.trim(), otp, newPassword: password }),
+        await authService.resetPassword({
+          identifier: identifier.trim(),
+          role,
+          otp,
+          newPassword: password,
         });
-        const x = await r.json();
-        if (!r.ok) return setError(x.message || 'Reset failed');
-      } catch {}
-      const existing = findKnown(identifier, role);
-      if (existing) {
-        saveKnownUser({ ...existing, password });
+        setMode('login');
+        return setError('Password reset successfully. Please sign in.');
+      } catch (err) {
+        return setError(err.message || 'Reset failed');
       }
-      setMode('login');
-      return setError('Password reset successfully. Please sign in.');
     }
 
     const cleanId = identifier.trim();
@@ -109,66 +67,34 @@ export default function RoleLogin({ setView, onLogin }) {
       return setError('Mobile number / email and password are required');
     }
 
-    const existingUser = findKnown(cleanId, role);
-
-    if (mode === 'register') {
-      if (!name.trim()) {
-        return setError('Full name is required for first-time registration');
-      }
-    } else if (!existingUser) {
-      // Returning user mode, but this mobile/email hasn't registered yet
-      setMode('register');
-      return setError('New account detected — please enter your Full Name once to continue.');
-    } else if (existingUser.password && existingUser.password !== password) {
-      return setError('Incorrect password. Try again or use Forgot password.');
+    if (mode === 'register' && !name.trim()) {
+      return setError('Full name is required for first-time registration');
     }
 
-    const resolvedName = mode === 'register' ? name.trim() : existingUser.name;
-    const isEmail = cleanId.includes('@');
-
     try {
-      const r = await fetch('http://localhost:5000/api/v1/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: resolvedName,
-          mobile: cleanId,
-          email: isEmail ? cleanId : undefined,
-          password,
-          role,
-        }),
-      });
-      const x = await r.json();
-      if (!r.ok) return setError(x.message || 'Sign in failed');
-      saveKnownUser({
-        name: resolvedName,
-        identifier: cleanId,
-        mobile: isEmail ? existingUser?.mobile || '' : cleanId,
-        email: isEmail ? cleanId : existingUser?.email || '',
-        password,
-        role,
-      });
-      sessionStorage.setItem('cartnova-session', JSON.stringify(x.data));
-      onLogin(x.data.user);
-    } catch {
-      const userObj = {
-        id: existingUser?.id || `u-${Date.now()}`,
-        name: resolvedName,
-        mobile: isEmail ? existingUser?.mobile || '' : cleanId,
-        email: isEmail ? cleanId : existingUser?.email || '',
-        role,
-      };
-      saveKnownUser({
-        ...userObj,
-        identifier: cleanId,
-        password,
-      });
-      const fallbackData = {
-        token: `local-${Date.now()}`,
-        user: userObj,
-      };
-      sessionStorage.setItem('cartnova-session', JSON.stringify(fallbackData));
-      onLogin(userObj);
+      const res =
+        mode === 'register'
+          ? await authService.register({
+              name: name.trim(),
+              identifier: cleanId,
+              password,
+              role,
+            })
+          : await authService.login({
+              identifier: cleanId,
+              password,
+              role,
+            });
+      setLastRole(role);
+      saveSession(res.data);
+      onLogin(res.data.user);
+    } catch (err) {
+      if (err.code === 'USER_NOT_FOUND') {
+        setMode('register');
+      } else if (err.code === 'ACCOUNT_EXISTS') {
+        setMode('login');
+      }
+      setError(err.message || 'Sign in failed');
     }
   }
 
@@ -214,6 +140,11 @@ export default function RoleLogin({ setView, onLogin }) {
                     className={role === v ? 'selected' : ''}
                     onClick={() => {
                       setRole(v);
+                      if (v === 'admin' && !identifier.trim()) {
+                        setIdentifier('Admin@gmail.com');
+                      } else if (v !== 'admin' && identifier.toLowerCase() === 'admin@gmail.com') {
+                        setIdentifier('');
+                      }
                       setError('');
                     }}
                   >
@@ -235,12 +166,12 @@ export default function RoleLogin({ setView, onLogin }) {
                 </>
               )}
 
-              <label>Mobile number or Email</label>
+              <label>{role === 'admin' ? 'Admin Email (Single Admin: Admin@gmail.com)' : 'Mobile number or Email'}</label>
               <input
                 className="plain-input"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="Enter mobile number or email"
+                placeholder={role === 'admin' ? 'Admin@gmail.com' : 'Enter mobile number or email'}
               />
 
               <label>

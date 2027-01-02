@@ -19,6 +19,7 @@ import {
   deleteAddress,
 } from '../store/marketplaceStore';
 import { detectCurrentLocation } from '../utils/location';
+import { api } from '../lib/api';
 
 export default function Checkout({
   items = [],
@@ -27,7 +28,7 @@ export default function Checkout({
   setView,
   onOrderPlaced,
 }) {
-  const userKey = user?.mobile || 'guest';
+  const userKey = user?.mobile || user?.email || 'guest';
   const [savedList, setSavedList] = useState(() => readAddresses(userKey));
   const [selectedAddrId, setSelectedAddrId] = useState(() => savedList[0]?.id || 'new');
   const [saveForLater, setSaveForLater] = useState(true);
@@ -165,6 +166,22 @@ export default function Checkout({
       paymentMethod,
       discountRate,
     });
+    api('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: normalizedItems.map(({ product, qty }) => ({
+          name: product[0],
+          brand: product[5],
+          price: discountRate > 0 ? Math.round(Number(product[2]) * (1 - discountRate)) : Number(product[2]),
+          qty,
+          image: product[4],
+        })),
+        customer: user || { name: addr.fullName, mobile: addr.phone },
+        address: addr,
+        deliveryAddress: addr,
+        paymentMethod,
+      }),
+    }).catch(() => {});
     setPlacedOrders({
       orders: created,
       address: addr,
