@@ -88,6 +88,8 @@ export default function Management({ type, setView, onLogout, user }) {
   const [orderFilter, setOrderFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilter, setCatFilter] = useState('All');
+  const [bellOpen, setBellOpen] = useState(false);
+  const [newOrderAlert, setNewOrderAlert] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
     name: '',
@@ -107,14 +109,55 @@ export default function Management({ type, setView, onLogout, user }) {
       ensureVendorExists(sessionUser);
       setMarket(readMarketplace());
     }
-    const sync = () => setMarket(readMarketplace());
+    let lastCount = readMarketplace().orders.length;
+
+    const playChime = () => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+      } catch {}
+    };
+
+    const sync = () => {
+      const latest = readMarketplace();
+      if (latest.orders.length > lastCount) {
+        const newest = latest.orders[0];
+        if (
+          admin ||
+          newest?.vendorMobile === vendorMobile ||
+          newest?.brand?.toLowerCase() === vendorName.toLowerCase()
+        ) {
+          setNewOrderAlert(newest);
+          playChime();
+        }
+      }
+      lastCount = latest.orders.length;
+      setMarket(latest);
+    };
+
     window.addEventListener('cartnova-marketplace-updated', sync);
     window.addEventListener('storage', sync);
+    let ch;
+    try {
+      ch = new BroadcastChannel('cartnova-sync');
+      ch.onmessage = sync;
+    } catch {}
+
     return () => {
       window.removeEventListener('cartnova-marketplace-updated', sync);
       window.removeEventListener('storage', sync);
+      ch?.close();
     };
-  }, [admin, vendorMobile]);
+  }, [admin, vendorMobile, vendorName]);
 
   const flash = (msg) => {
     setNotice(msg);
@@ -443,18 +486,64 @@ export default function Management({ type, setView, onLogout, user }) {
               </button>
             )}
 
-            <button
-              type="button"
-              className="cn-icon-circle"
-              title="Orders needing action"
-              onClick={() => {
-                setOrderFilter('Received');
-                setTab('orders');
-              }}
-            >
-              <Bell size={16} />
-              {receivedCount > 0 && <b className="cn-dot">{receivedCount}</b>}
-            </button>
+            <div className="cn-bell-wrap">
+              <button
+                type="button"
+                className="cn-icon-circle"
+                title="Incoming order notifications"
+                onClick={() => setBellOpen((b) => !b)}
+              >
+                <Bell size={16} />
+                {receivedCount > 0 && <b className="cn-dot">{receivedCount}</b>}
+              </button>
+
+              {bellOpen && (
+                <div className="cn-bell-dropdown">
+                  <div className="cn-bell-head">
+                    <b>Order Notifications ({receivedCount} new)</b>
+                    <button
+                      type="button"
+                      className="cn-link-btn"
+                      onClick={() => {
+                        setBellOpen(false);
+                        setOrderFilter('Received');
+                        setTab('orders');
+                      }}
+                    >
+                      View all
+                    </button>
+                  </div>
+                  {myOrders.filter((o) => o.status === 'Received').length > 0 ? (
+                    myOrders
+                      .filter((o) => o.status === 'Received')
+                      .slice(0, 5)
+                      .map((o) => (
+                        <div
+                          key={o.id}
+                          className="cn-bell-item"
+                          onClick={() => {
+                            setBellOpen(false);
+                            setOrderFilter('Received');
+                            setTab('orders');
+                          }}
+                        >
+                          <img src={o.image || FALLBACK_IMG} alt={o.name} />
+                          <div>
+                            <b>New Order: {o.name}</b>
+                            <small>
+                              {o.customerName} · ₹{(Number(o.price) * (Number(o.qty) || 1)).toLocaleString()}
+                            </small>
+                          </div>
+                        </div>
+                      ))
+                  ) : (
+                    <p className="cn-empty-text" style={{ padding: '14px 10px' }}>
+                      No pending new orders right now.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
 
             <span className="cn-role-pill">
               {admin ? <ShieldCheck size={14} /> : <ShoppingBag size={14} />}
@@ -464,6 +553,58 @@ export default function Management({ type, setView, onLogout, user }) {
         </header>
 
         <div className="cn-content">
+          {newOrderAlert && (
+            <div className="cn-live-order-banner">
+              <div>
+                <b>🔔 New Order Received!</b>
+                <span>
+                  {newOrderAlert.name} (Qty {newOrderAlert.qty || 1}) from{' '}
+                  <b>{newOrderAlert.customerName}</b> · ₹
+                  {(Number(newOrderAlert.price) * (Number(newOrderAlert.qty) || 1)).toLocaleString()}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="cn-primary-btn"
+                  onClick={() => {
+                    setNewOrderAlert(null);
+                    setOrderFilter('Received');
+                    setTab('orders');
+                  }}
+                >
+                  Review &amp; Accept
+                </button>
+                <button
+                  type="button"
+                  className="cn-action-btn"
+                  onClick={() => setNewOrderAlert(null)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!newOrderAlert && receivedCount > 0 && tab !== 'orders' && (
+            <div className="cn-action-alert-bar">
+              <span>
+                <b>Action Required:</b> You have <b>{receivedCount}</b> new order
+                {receivedCount > 1 ? 's' : ''} waiting for confirmation.
+              </span>
+              <button
+                type="button"
+                className="cn-primary-btn"
+                onClick={() => {
+                  setOrderFilter('Received');
+                  setTab('orders');
+                }}
+              >
+                Accept Orders Now →
+              </button>
+            </div>
+          )}
+
           {notice && (
             <div className="cn-toast">
               <CheckCircle size={16} /> {notice}
@@ -1002,85 +1143,103 @@ export default function Management({ type, setView, onLogout, user }) {
                 </div>
               </div>
 
-              <div className="cn-table-wrap">
-                <table className="cn-table">
-                  <thead>
-                    <tr>
-                      <th>Order</th>
-                      <th>Customer & Address</th>
-                      <th>Payment</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredOrders.map((o) => (
-                      <tr key={o.id}>
-                        <td>
-                          <b>{o.id}</b>
-                          <span className="cn-cell-block">{o.name}</span>
-                          <small className="cn-cell-sub">
-                            {o.brand} · Qty {o.qty || 1} · {o.createdAt}
-                          </small>
-                        </td>
-                        <td>
-                          <b>{o.customerName}</b>
-                          {o.address && <small className="cn-cell-sub">{o.address}</small>}
-                        </td>
-                        <td>{o.paymentMethod || 'UPI / Cards'}</td>
-                        <td>
-                          <b>₹{(Number(o.price) * (Number(o.qty) || 1)).toLocaleString()}</b>
-                        </td>
-                        <td>
-                          <span className={`cn-badge ${STATUS_BADGE[o.status] || 'badge-gray'}`}>
-                            {o.status}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="cn-row-actions">
-                            {o.status === 'Received' && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="cn-action-btn accept"
-                                  onClick={() => handleOrderStatus(o.id, 'Accepted')}
-                                >
-                                  <CheckCircle size={13} /> Accept
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cn-action-btn danger"
-                                  onClick={() => handleOrderStatus(o.id, 'Cancelled')}
-                                >
-                                  <XCircle size={13} /> Cancel
-                                </button>
-                              </>
-                            )}
-                            {o.status === 'Accepted' && (
-                              <button
-                                type="button"
-                                className="cn-action-btn accept"
-                                onClick={() => handleOrderStatus(o.id, 'Shipped')}
-                              >
-                                <Truck size={13} /> Ship
-                              </button>
-                            )}
-                            {o.status === 'Shipped' && (
-                              <button
-                                type="button"
-                                className="cn-action-btn accept"
-                                onClick={() => handleOrderStatus(o.id, 'Delivered')}
-                              >
-                                <CheckCircle size={13} /> Deliver
-                              </button>
-                            )}
+              <div className="amz-orders-list">
+                {filteredOrders.map((o) => (
+                  <article className="amz-order-card" key={o.id}>
+                    <div className="amz-order-header">
+                      <div>
+                        <small>ORDER PLACED</small>
+                        <b>{o.createdAt}</b>
+                      </div>
+                      <div>
+                        <small>TOTAL</small>
+                        <b>₹{(Number(o.price) * (Number(o.qty) || 1)).toLocaleString()}</b>
+                      </div>
+                      <div>
+                        <small>CUSTOMER</small>
+                        <b>{o.customerName}</b>
+                      </div>
+                      <div>
+                        <small>PAYMENT</small>
+                        <b>{o.paymentMethod || 'UPI / Cards'}</b>
+                      </div>
+                      <div className="amz-order-id">
+                        <small>ORDER # {o.id}</small>
+                        <span className={`cn-badge ${STATUS_BADGE[o.status] || 'badge-gray'}`}>
+                          {o.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="amz-order-body">
+                      <div className="amz-order-item">
+                        <img src={o.image || FALLBACK_IMG} alt={o.name} />
+                        <div className="amz-order-info">
+                          <h3>{o.name}</h3>
+                          <p className="muted" style={{ margin: '2px 0 6px' }}>
+                            Seller: <b>{o.brand}</b> · Qty: <b>{o.qty || 1}</b>
+                          </p>
+                          {o.address && (
+                            <p className="amz-ship-addr">
+                              <b>Ship to:</b> {o.address}
+                            </p>
+                          )}
+                          <div className="amz-mini-timeline">
+                            <span className="done">1. Received ({o.createdAt})</span>
+                            <span className={['Accepted', 'Shipped', 'Delivered'].includes(o.status) ? 'done' : ''}>
+                              2. Accepted {o.acceptedAt ? `(${o.acceptedAt})` : ''}
+                            </span>
+                            <span className={['Shipped', 'Delivered'].includes(o.status) ? 'done' : ''}>
+                              3. Shipped {o.shippedAt ? `(${o.shippedAt})` : ''}
+                            </span>
+                            <span className={o.status === 'Delivered' ? 'done' : ''}>
+                              4. Delivered {o.deliveredAt ? `(${o.deliveredAt})` : ''}
+                            </span>
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+
+                        <div className="cn-row-actions">
+                          {o.status === 'Received' && (
+                            <>
+                              <button
+                                type="button"
+                                className="cn-primary-btn"
+                                onClick={() => handleOrderStatus(o.id, 'Accepted')}
+                              >
+                                <CheckCircle size={14} /> Accept Order
+                              </button>
+                              <button
+                                type="button"
+                                className="cn-action-btn danger"
+                                onClick={() => handleOrderStatus(o.id, 'Cancelled')}
+                              >
+                                <XCircle size={14} /> Cancel
+                              </button>
+                            </>
+                          )}
+                          {o.status === 'Accepted' && (
+                            <button
+                              type="button"
+                              className="cn-primary-btn"
+                              onClick={() => handleOrderStatus(o.id, 'Shipped')}
+                            >
+                              <Truck size={14} /> Dispatch / Ship
+                            </button>
+                          )}
+                          {o.status === 'Shipped' && (
+                            <button
+                              type="button"
+                              className="cn-action-btn accept"
+                              onClick={() => handleOrderStatus(o.id, 'Delivered')}
+                            >
+                              <CheckCircle size={14} /> Mark Delivered
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
                 {!filteredOrders.length && (
                   <p className="cn-empty-text">No orders match this filter.</p>
                 )}

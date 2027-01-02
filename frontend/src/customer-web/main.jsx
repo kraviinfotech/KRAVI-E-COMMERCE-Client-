@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { products } from './data';
 import Header from './components/Header';
 import Home from './pages/Home';
 import ProductList from './pages/ProductList';
@@ -11,6 +10,7 @@ import Account from './pages/Account';
 import Cart from './pages/Cart';
 import ProductDetail from './pages/ProductDetail';
 import Checkout from './pages/Checkout';
+import Support from './pages/Support';
 import ProductCard from './components/ProductCard';
 import { readMarketplace } from './store/marketplaceStore';
 
@@ -55,15 +55,24 @@ function App() {
   });
   const [user, setUser] = useState(saved?.user || null);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [buyNowItems, setBuyNowItems] = useState(null);
+  const [pendingView, setPendingView] = useState(null);
+  const [prevView, setPrevView] = useState('home');
   const [market, setMarket] = useState(() => readMarketplace());
 
   useEffect(() => {
     const sync = () => setMarket(readMarketplace());
     window.addEventListener('cartnova-marketplace-updated', sync);
     window.addEventListener('storage', sync);
+    let ch;
+    try {
+      ch = new BroadcastChannel('cartnova-sync');
+      ch.onmessage = sync;
+    } catch {}
     return () => {
       window.removeEventListener('cartnova-marketplace-updated', sync);
       window.removeEventListener('storage', sync);
+      ch?.close();
     };
   }, []);
 
@@ -80,6 +89,7 @@ function App() {
   }, [wishlist]);
 
   const route = (v) => {
+    setPrevView(view);
     setView(v);
     history.pushState({}, '', `#${v}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -108,7 +118,7 @@ function App() {
       p.vendorMobile || '9876543211',
     ]);
 
-  const catalog = [...marketProducts, ...products];
+  const catalog = marketProducts;
   const active = view.startsWith('category:') ? decodeURIComponent(view.slice(9)) : '';
   const searchLower = q.trim().toLowerCase();
   const searchedCatalog = catalog.filter(
@@ -146,6 +156,16 @@ function App() {
     route(idx >= 0 ? `product:${idx}` : 'product:featured');
   };
 
+  const handleBuyNow = (p, qty = 1) => {
+    setBuyNowItems([{ product: p, qty }]);
+    if (!user) {
+      setPendingView('checkout');
+      route('login');
+      return;
+    }
+    route('checkout');
+  };
+
   return (
     <>
       {!manage && view !== 'login' && !needsLogin && (
@@ -162,8 +182,9 @@ function App() {
       {view === 'home' && (
         <Home
           items={items}
-          vendorProducts={marketProducts}
+          vendorProducts={items}
           onAdd={(p) => setCart((prev) => [...prev, p])}
+          onBuyNow={handleBuyNow}
           setView={route}
           onOpenProduct={openProduct}
           wishlist={wishlist}
@@ -176,6 +197,7 @@ function App() {
           items={searchedCatalog}
           activeCategory={active}
           onAdd={(p) => setCart((prev) => [...prev, p])}
+          onBuyNow={handleBuyNow}
           setView={route}
           onOpenProduct={openProduct}
           wishlist={wishlist}
@@ -185,11 +207,24 @@ function App() {
 
       {view === 'wishlist' && (
         <main className="account-page">
+          <button
+            type="button"
+            className="back"
+            onClick={() => route(prevView === 'account' ? 'account' : 'home')}
+          >
+            {prevView === 'account' ? '‹ Back to Account' : '‹ Back to Home'}
+          </button>
           <div className="section-header-row" style={{ marginBottom: 18 }}>
             <h1 style={{ margin: 0 }}>My Wishlist ({wishlist.length})</h1>
-            <button type="button" className="view-all-link" onClick={() => route('home')}>
-              Back to Home
-            </button>
+            {wishlist.length > 0 && (
+              <button
+                type="button"
+                className="view-all-link"
+                onClick={() => setWishlist([])}
+              >
+                Clear Wishlist
+              </button>
+            )}
           </div>
           {wishlist.length ? (
             <div className="products">
@@ -198,8 +233,10 @@ function App() {
                   key={p[9] || idx}
                   p={p}
                   wishlisted
+                  showRemoveWishlist
                   onToggleWishlist={toggleWishlist}
                   onAdd={() => setCart((prev) => [...prev, p])}
+                  onBuyNow={() => handleBuyNow(p, 1)}
                   onOpen={() => openProduct(p)}
                 />
               ))}
@@ -219,21 +256,82 @@ function App() {
       {(detail >= 0 || view === 'product:featured') && activeDetailProduct && (
         <ProductDetail
           p={activeDetailProduct}
+          wishlisted={wishlist.some(
+            (w) => w[0] === activeDetailProduct[0] && w[9] === activeDetailProduct[9]
+          )}
+          onToggleWishlist={toggleWishlist}
           onAdd={(p) => setCart((prev) => [...prev, p])}
+          onBuyNow={handleBuyNow}
           setView={route}
         />
       )}
 
       {view === 'account' && user && (
-        <Account setView={route} user={user} onLogout={handleLogout} wishlistCount={wishlist.length} />
+        <Account
+          setView={route}
+          user={user}
+          onLogout={handleLogout}
+          onUpdateUser={(nextUser) => {
+            setUser(nextUser);
+            try {
+              const curr = JSON.parse(sessionStorage.getItem('cartnova-session') || '{}');
+              sessionStorage.setItem(
+                'cartnova-session',
+                JSON.stringify({ ...curr, user: nextUser })
+              );
+            } catch {}
+          }}
+          onBuyAgain={(order) => {
+            const match = catalog.find(
+              (p) => p[0]?.toLowerCase() === order.name?.toLowerCase()
+            );
+            if (match) {
+              handleBuyNow(match, order.qty || 1);
+            } else {
+              route('listing');
+            }
+          }}
+          wishlistCount={wishlist.length}
+        />
       )}
-      {view === 'cart' && <Cart cart={cart} setView={route} user={user} />}
+      {view === 'support' && <Support setView={route} />}
+      {view === 'cart' && (
+        <Cart
+          cart={cart}
+          setView={(next) => {
+            if (next === 'checkout') setBuyNowItems(null);
+            route(next);
+          }}
+          user={user}
+          onRemoveProduct={(prod) =>
+            setCart((prev) =>
+              prev.filter((item) => (item[9] || `${item[0]}-${item[2]}`) !== (prod[9] || `${prod[0]}-${prod[2]}`))
+            )
+          }
+          onChangeQty={(prod, delta) =>
+            setCart((prev) => {
+              if (delta > 0) return [...prev, prod];
+              const key = prod[9] || `${prod[0]}-${prod[2]}`;
+              const idx = prev.findIndex((item) => (item[9] || `${item[0]}-${item[2]}`) === key);
+              return idx >= 0 ? prev.filter((_, i) => i !== idx) : prev;
+            })
+          }
+          onClear={() => setCart([])}
+        />
+      )}
       {view === 'checkout' && (
         <Checkout
-          cart={cart}
+          items={buyNowItems || cart}
+          isBuyNow={Boolean(buyNowItems)}
           user={user}
           setView={route}
-          onOrderPlaced={() => setCart([])}
+          onOrderPlaced={() => {
+            if (buyNowItems) {
+              setBuyNowItems(null);
+            } else {
+              setCart([]);
+            }
+          }}
         />
       )}
       {(view === 'login' || needsLogin) && (
@@ -241,12 +339,54 @@ function App() {
           setView={route}
           onLogin={(u) => {
             setUser(u);
-            route(u.role === 'admin' || u.role === 'vendor' ? u.role : 'account');
+            if (u.role === 'admin' || u.role === 'vendor') {
+              setPendingView(null);
+              route(u.role);
+            } else if (pendingView) {
+              const target = pendingView;
+              setPendingView(null);
+              route(target);
+            } else {
+              route('account');
+            }
           }}
         />
       )}
       {manage && user && (
         <Management type={view} setView={route} user={user} onLogout={handleLogout} />
+      )}
+      {!manage && view !== 'login' && !needsLogin && (
+        <footer className="cn-footer">
+          <div className="cn-footer-grid">
+            <div>
+              <img src="/logo.png" alt="CartNova" style={{ height: 42, marginBottom: 8 }} />
+              <p>Everything You Love, One Place. Quality products from verified sellers across India.</p>
+            </div>
+            <div>
+              <h4>Shop</h4>
+              <button type="button" onClick={() => route('home')}>Home</button>
+              <button type="button" onClick={() => route('listing')}>All Products</button>
+              <button type="button" onClick={() => route('category:Fashion')}>Fashion</button>
+              <button type="button" onClick={() => route('category:Electronics')}>Electronics</button>
+            </div>
+            <div>
+              <h4>Customer</h4>
+              <button type="button" onClick={() => route(user ? 'account' : 'login')}>My Account &amp; Orders</button>
+              <button type="button" onClick={() => route('wishlist')}>My Wishlist</button>
+              <button type="button" onClick={() => route('cart')}>My Cart</button>
+              <button type="button" onClick={() => route('support')}>Help &amp; Support</button>
+            </div>
+            <div>
+              <h4>Sell &amp; Manage</h4>
+              <button type="button" onClick={() => route('login')}>Vendor / Admin Sign In</button>
+              <p style={{ marginTop: 8 }}>Support: +91 98765 43210</p>
+              <p>Code: CNNEW10 (10% OFF)</p>
+            </div>
+          </div>
+          <div className="cn-footer-bottom">
+            © 2026 CartNova Marketplace · All rights reserved.
+          </div>
+        </footer>
       )}
     </>
   );

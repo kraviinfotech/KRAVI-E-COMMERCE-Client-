@@ -1,5 +1,5 @@
 const KEY = 'cartnova-marketplace';
-const CATALOG_VERSION = 2;
+const CATALOG_VERSION = 3;
 
 const DEFAULT_VENDORS = [
   {
@@ -519,54 +519,110 @@ function todayLabel() {
   });
 }
 
-function mergeDefaults(raw) {
-  const existingVendors = Array.isArray(raw?.vendors) ? raw.vendors : [];
-  const existingProducts = Array.isArray(raw?.products) ? raw.products : [];
-  const existingOrders = Array.isArray(raw?.orders) ? raw.orders : DEFAULT_ORDERS;
+function isOldDemoProduct(id) {
+  return (
+    typeof id === 'string' &&
+    (id === 'vp-1' ||
+      id === 'vp-2' ||
+      id === 'vp-3' ||
+      id === 'vp-4' ||
+      /^vp-(men|women|kids|foot|beauty|elec|groc|home|acc|bag)-/.test(id))
+  );
+}
 
-  const vendorMobiles = new Set(existingVendors.map((v) => v.mobile));
-  const mergedVendors = [
-    ...existingVendors,
-    ...DEFAULT_VENDORS.filter((v) => !vendorMobiles.has(v.mobile)),
-  ];
+function isOldDemoOrder(id) {
+  return id === 'CN-2026-4812' || id === 'CN-2026-4804' || id === 'CN-2026-4798';
+}
 
-  const productIds = new Set(existingProducts.map((p) => p.id));
-  const productNames = new Set(existingProducts.map((p) => p.name?.toLowerCase()));
-  const mergedProducts = [
-    ...existingProducts,
-    ...DEFAULT_PRODUCTS.filter(
-      (p) => !productIds.has(p.id) && !productNames.has(p.name.toLowerCase())
-    ),
-  ];
+function normalizeCategory(cat) {
+  return typeof cat === 'string' ? cat.replace(/’/g, "'").trim() : cat;
+}
 
-  return {
-    version: CATALOG_VERSION,
-    vendors: mergedVendors,
-    products: mergedProducts,
-    orders: existingOrders,
-  };
+function collectLegacyVendorProducts() {
+  const legacy = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('cartnova-vendor-')) {
+        const vendorMobile = k.replace('cartnova-vendor-', '');
+        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+        if (Array.isArray(parsed?.products)) {
+          parsed.products.forEach((p) => {
+            if (p && p.id && p.id !== 'p1' && p.name) {
+              legacy.push({
+                ...p,
+                vendorMobile: p.vendorMobile || vendorMobile,
+                category: normalizeCategory(p.category || "Men's Fashion"),
+                status: p.status || 'Active',
+              });
+            }
+          });
+        }
+      }
+    }
+  } catch {}
+  return legacy;
 }
 
 export function readMarketplace() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const legacyProducts = collectLegacyVendorProducts();
     if (raw && raw.version === CATALOG_VERSION && Array.isArray(raw.products) && Array.isArray(raw.orders)) {
+      const existingIds = new Set(raw.products.map((p) => p.id));
+      const extraLegacy = legacyProducts.filter((p) => !existingIds.has(p.id));
+      const mergedProducts = [...extraLegacy, ...raw.products].map((p) => ({
+        ...p,
+        category: normalizeCategory(p.category),
+      }));
+      if (extraLegacy.length > 0) {
+        const next = {
+          version: CATALOG_VERSION,
+          vendors: Array.isArray(raw.vendors) && raw.vendors.length ? raw.vendors : DEFAULT_VENDORS,
+          products: mergedProducts,
+          orders: raw.orders,
+        };
+        localStorage.setItem(KEY, JSON.stringify(next));
+        return next;
+      }
       return {
         version: CATALOG_VERSION,
         vendors: Array.isArray(raw.vendors) && raw.vendors.length ? raw.vendors : DEFAULT_VENDORS,
-        products: raw.products,
+        products: mergedProducts,
         orders: raw.orders,
       };
     }
-    const merged = mergeDefaults(raw);
-    localStorage.setItem(KEY, JSON.stringify(merged));
-    return merged;
+    const cleanProducts = Array.isArray(raw?.products)
+      ? raw.products.filter((p) => !isOldDemoProduct(p.id))
+      : [];
+    const cleanIds = new Set(cleanProducts.map((p) => p.id));
+    const combinedProducts = [
+      ...legacyProducts.filter((p) => !cleanIds.has(p.id)),
+      ...cleanProducts,
+    ].map((p) => ({
+      ...p,
+      category: normalizeCategory(p.category),
+    }));
+    const cleanOrders = Array.isArray(raw?.orders)
+      ? raw.orders.filter((o) => !isOldDemoOrder(o.id))
+      : [];
+    const existingVendors = Array.isArray(raw?.vendors) && raw.vendors.length
+      ? raw.vendors
+      : DEFAULT_VENDORS;
+    const cleaned = {
+      version: CATALOG_VERSION,
+      vendors: existingVendors,
+      products: combinedProducts,
+      orders: cleanOrders,
+    };
+    localStorage.setItem(KEY, JSON.stringify(cleaned));
+    return cleaned;
   } catch {}
   return {
     version: CATALOG_VERSION,
     vendors: DEFAULT_VENDORS,
-    products: DEFAULT_PRODUCTS,
-    orders: DEFAULT_ORDERS,
+    products: [],
+    orders: [],
   };
 }
 
@@ -574,6 +630,11 @@ export function writeMarketplace(next) {
   const payload = { version: CATALOG_VERSION, ...next };
   localStorage.setItem(KEY, JSON.stringify(payload));
   window.dispatchEvent(new CustomEvent('cartnova-marketplace-updated', { detail: payload }));
+  try {
+    const ch = new BroadcastChannel('cartnova-sync');
+    ch.postMessage(payload);
+    ch.close();
+  } catch {}
   return payload;
 }
 
@@ -633,27 +694,93 @@ export function setVendorStatus(vendorId, status) {
   });
 }
 
-export function placeCustomerOrder({ cart, customer, address, paymentMethod }) {
+export function placeCustomerOrder({ cart, customer, address, paymentMethod, discountRate = 0 }) {
   const state = readMarketplace();
   const createdAt = todayLabel();
-  const newOrders = cart.map((item, i) => ({
-    id: `CN-2026-${Math.floor(4900 + Math.random() * 5000)}-${i + 1}`,
-    customerName: customer?.name || address.fullName || 'CartNova Customer',
-    customerMobile: customer?.mobile || '',
-    vendorMobile: item[11] || '9876543211',
-    brand: item[5] || 'CartNova Select',
-    name: item[0],
-    image: item[4],
-    qty: 1,
-    price: Number(item[2]) || 0,
-    status: 'Received',
-    paymentMethod,
-    address: `${address.street}, ${address.city} - ${address.pin}`,
-    createdAt,
-  }));
-  const next = { ...state, orders: [...newOrders, ...state.orders] };
+  const newOrders = cart.map((entry, i) => {
+    const item = entry.product || entry;
+    const qty = Number(entry.qty || 1);
+    const unitPrice = Number(item[2]) || 0;
+    const finalUnitPrice =
+      discountRate > 0 ? Math.round(unitPrice * (1 - discountRate)) : unitPrice;
+    return {
+      id: `CN-2026-${Math.floor(4900 + Math.random() * 5000)}-${i + 1}`,
+      customerName: customer?.name || address.fullName || 'CartNova Customer',
+      customerMobile: customer?.mobile || address.phone || '',
+      vendorMobile: item[11] || '9876543211',
+      brand: item[5] || 'CartNova Select',
+      name: item[0],
+      image: item[4],
+      qty,
+      price: finalUnitPrice,
+      status: 'Received',
+      paymentMethod,
+      address: `${address.street}, ${address.city}${address.state ? `, ${address.state}` : ''} - ${address.pin}`,
+      createdAt,
+    };
+  });
+
+  // Decrement stock on matching vendor products
+  const products = state.products.map((p) => {
+    const orderedQty = cart.reduce((sum, entry) => {
+      const item = entry.product || entry;
+      const qty = Number(entry.qty || 1);
+      return item[9] === p.id ? sum + qty : sum;
+    }, 0);
+    return orderedQty > 0 ? { ...p, stock: Math.max(0, Number(p.stock || 0) - orderedQty) } : p;
+  });
+
+  const next = { ...state, products, orders: [...newOrders, ...state.orders] };
   writeMarketplace(next);
   return newOrders;
+}
+
+const ADDR_KEY = 'cartnova-addresses';
+
+export function readAddresses(mobile = 'guest') {
+  try {
+    const all = JSON.parse(localStorage.getItem(ADDR_KEY) || '{}');
+    return Array.isArray(all[mobile]) ? all[mobile] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAddress(mobile = 'guest', addr) {
+  try {
+    const all = JSON.parse(localStorage.getItem(ADDR_KEY) || '{}');
+    const list = Array.isArray(all[mobile]) ? all[mobile] : [];
+    const entry = {
+      id: addr.id || `addr-${Date.now()}`,
+      label: addr.label || 'Home',
+      fullName: addr.fullName,
+      phone: addr.phone,
+      street: addr.street,
+      city: addr.city,
+      state: addr.state || '',
+      pin: addr.pin,
+    };
+    const nextList = addr.id
+      ? list.map((a) => (a.id === addr.id ? entry : a))
+      : [entry, ...list];
+    all[mobile] = nextList;
+    localStorage.setItem(ADDR_KEY, JSON.stringify(all));
+    return nextList;
+  } catch {
+    return [];
+  }
+}
+
+export function deleteAddress(mobile = 'guest', id) {
+  try {
+    const all = JSON.parse(localStorage.getItem(ADDR_KEY) || '{}');
+    const list = Array.isArray(all[mobile]) ? all[mobile] : [];
+    all[mobile] = list.filter((a) => a.id !== id);
+    localStorage.setItem(ADDR_KEY, JSON.stringify(all));
+    return all[mobile];
+  } catch {
+    return [];
+  }
 }
 
 export function updateOrderStatus(orderId, status) {

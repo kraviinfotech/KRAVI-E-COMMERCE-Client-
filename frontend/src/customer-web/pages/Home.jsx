@@ -215,6 +215,7 @@ export default function Home({
   items,
   vendorProducts = [],
   onAdd,
+  onBuyNow,
   setView,
   onOpenProduct,
   wishlist = [],
@@ -260,62 +261,24 @@ export default function Home({
         ? SIDEBAR_CATEGORIES.filter((c) => selectedCats.includes(c.label)).flatMap((c) => c.match)
         : null;
 
-    if (!hasActiveFilters) {
-      return FEATURED_TRENDING;
-    }
+    return vendorProducts
+      .filter((product) => {
+        const cat = product[1];
+        const price = Number(product[2]) || 0;
+        const rating = Number(product[6]) || 0;
 
-    const pool = [
-      ...FEATURED_TRENDING,
-      ...items.map((p) => ({
-        product: p,
-        subtitle: p[5] || p[1],
-        reviews: `${(1.1 + ((Number(p[2]) || 0) % 37) / 10).toFixed(1)}k`,
-      })),
-    ];
-
-    const filtered = pool.filter(({ product }) => {
-      const cat = product[1];
-      const price = Number(product[2]) || 0;
-      const rating = Number(product[6]) || 0;
-
-      if (allowedByTab && !allowedByTab.includes(cat)) return false;
-      if (allowedBySidebar && !allowedBySidebar.includes(cat)) return false;
-      if (price > maxPrice) return false;
-      if (rating < minRating) return false;
-      return true;
-    });
-
-    return filtered.slice(0, 6);
-  }, [items, activeTab, selectedCats, maxPrice, minRating, hasActiveFilters]);
-
-  const filteredVendorProducts = useMemo(() => {
-    const allowedByTab = TAB_CATEGORY_MAP[activeTab];
-    const allowedBySidebar =
-      selectedCats.length > 0
-        ? SIDEBAR_CATEGORIES.filter((c) => selectedCats.includes(c.label)).flatMap((c) => c.match)
-        : null;
-
-    const shownNames = new Set(
-      displayedProducts.map((d) => d.product[0]?.toLowerCase().trim())
-    );
-    const shownImages = new Set(
-      displayedProducts.map((d) => d.product[4])
-    );
-
-    return vendorProducts.filter((product) => {
-      const cat = product[1];
-      const price = Number(product[2]) || 0;
-      const rating = Number(product[6]) || 0;
-      const normName = product[0]?.toLowerCase().trim();
-
-      if (shownNames.has(normName) || shownImages.has(product[4])) return false;
-      if (allowedByTab && !allowedByTab.includes(cat)) return false;
-      if (allowedBySidebar && !allowedBySidebar.includes(cat)) return false;
-      if (price > maxPrice) return false;
-      if (rating < minRating) return false;
-      return true;
-    });
-  }, [vendorProducts, displayedProducts, activeTab, selectedCats, maxPrice, minRating]);
+        if (allowedByTab && !allowedByTab.includes(cat)) return false;
+        if (allowedBySidebar && !allowedBySidebar.includes(cat)) return false;
+        if (maxPrice < 50000 && price > maxPrice) return false;
+        if (rating < minRating) return false;
+        return true;
+      })
+      .map((product) => ({
+        product,
+        subtitle: product[7] || product[5] || product[1],
+        reviews: 'New',
+      }));
+  }, [vendorProducts, activeTab, selectedCats, maxPrice, minRating]);
 
   const isWishlisted = (p) => wishlist.some((w) => w[0] === p[0] && w[9] === p[9]);
 
@@ -593,71 +556,34 @@ export default function Home({
                     wishlisted={isWishlisted(product)}
                     onToggleWishlist={onToggleWishlist}
                     onAdd={() => onAdd(product)}
+                    onBuyNow={() => onBuyNow?.(product, 1)}
                     onOpen={() => onOpenProduct?.(product)}
                   />
                 ))
               ) : (
                 <div className="trending-empty">
-                  <p>No products match the selected filters.</p>
-                  <button type="button" className="hero-cta" onClick={resetFilters}>
-                    Reset Filters
-                  </button>
+                  <p>
+                    {vendorProducts.length === 0
+                      ? 'No products available yet. Products added by vendors will appear here live.'
+                      : 'No products match the selected filters.'}
+                  </p>
+                  {vendorProducts.length === 0 ? (
+                    <button
+                      type="button"
+                      className="hero-cta"
+                      onClick={() => setView('login')}
+                    >
+                      Vendor Sign In <ArrowRight size={15} />
+                    </button>
+                  ) : (
+                    <button type="button" className="hero-cta" onClick={resetFilters}>
+                      Reset Filters
+                    </button>
+                  )}
                 </div>
               )}
-
-              {/* Right Promo Card: Home & Kitchen Essentials */}
-              <div
-                className="home-promo-card"
-                onClick={() => setView('category:Home & Kitchen')}
-                role="button"
-                tabIndex={0}
-              >
-                <img src="/home.png" alt="Home & Kitchen Essentials Up to 50% OFF" />
-              </div>
             </div>
           </section>
-
-          {/* Live Vendor-Added Products Section */}
-          {vendorProducts.length > 0 && (
-            <section className="trending-section vendor-live-section">
-              <div className="section-header-row">
-                <h2 className="bar-title">
-                  <span className="coral-bar" />
-                  New from Our Vendors ({filteredVendorProducts.length})
-                </h2>
-                <button
-                  type="button"
-                  className="view-all-link"
-                  onClick={() => setView('listing')}
-                >
-                  View All Products <ArrowRight size={14} />
-                </button>
-              </div>
-              {filteredVendorProducts.length > 0 ? (
-                <div className="vendor-live-grid">
-                  {filteredVendorProducts.slice(0, 30).map((product, idx) => (
-                    <ProductCard
-                      key={product[9] || `vendor-${idx}`}
-                      p={product}
-                      subtitle={product[5] || product[1]}
-                      reviewsLabel="New"
-                      wishlisted={isWishlisted(product)}
-                      onToggleWishlist={onToggleWishlist}
-                      onAdd={() => onAdd(product)}
-                      onOpen={() => onOpenProduct?.(product)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="trending-empty">
-                  <p>No vendor products match the selected filters.</p>
-                  <button type="button" className="hero-cta" onClick={resetFilters}>
-                    Reset Filters
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
         </div>
       </div>
     </main>

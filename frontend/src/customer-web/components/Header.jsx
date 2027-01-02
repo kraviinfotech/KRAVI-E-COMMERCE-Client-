@@ -99,7 +99,7 @@ export default function Header({ q, setQ, cart, wishlist = [], setView, user }) 
             <MapPin size={15} /> Track Order
           </button>
           <i>|</i>
-          <button type="button" className="top-link" onClick={() => go('Support', user ? 'account' : 'login')}>
+          <button type="button" className="top-link" onClick={() => go('Support', 'support')}>
             <Headphones size={15} /> Help &amp; Support
           </button>
           <i>|</i>
