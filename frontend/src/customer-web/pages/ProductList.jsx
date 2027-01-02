@@ -44,6 +44,7 @@ export default function ProductList({
   items,
   activeCategory = '',
   onAdd,
+  onBuyNow,
   setView,
   onOpenProduct,
   wishlist = [],
@@ -243,6 +244,7 @@ export default function ProductList({
                   wishlisted={isWishlisted(p)}
                   onToggleWishlist={onToggleWishlist}
                   onAdd={() => onAdd(p)}
+                  onBuyNow={() => onBuyNow?.(p, 1)}
                   onOpen={() => onOpenProduct?.(p)}
                 />
               ))}

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Heart, ShoppingCart, Star, Check } from 'lucide-react';
+import { Heart, ShoppingCart, Star, Check, Zap } from 'lucide-react';
 
 export default function ProductCard({
   p,
   onAdd,
+  onBuyNow,
   onOpen,
   wishlisted = false,
   onToggleWishlist,
+  showRemoveWishlist = false,
   subtitle,
   reviewsLabel,
 }) {
@@ -16,7 +18,7 @@ export default function ProductCard({
   const discount = mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
   const rating = p[6] || 4.5;
   const reviews = reviewsLabel || `${(1.1 + ((price % 37) / 10)).toFixed(1)}k`;
-  const sub = subtitle || p[5] || p[1];
+  const sub = subtitle || p[7] || p[5] || p[1];
 
   const handleAdd = (e) => {
     e.stopPropagation();
@@ -66,21 +68,48 @@ export default function ProductCard({
           <span>({reviews})</span>
         </div>
 
-        <button
-          type="button"
-          className={`cn-add-btn ${added ? 'added' : ''}`}
-          onClick={handleAdd}
-        >
-          {added ? (
-            <>
-              <Check size={14} /> Added
-            </>
-          ) : (
-            <>
-              <ShoppingCart size={14} /> Add to Cart
-            </>
+        <div className="cn-card-btns">
+          <button
+            type="button"
+            className={`cn-add-btn ${added ? 'added' : ''}`}
+            onClick={handleAdd}
+          >
+            {added ? (
+              <>
+                <Check size={14} /> Added
+              </>
+            ) : (
+              <>
+                <ShoppingCart size={14} /> Add
+              </>
+            )}
+          </button>
+          {onBuyNow && (
+            <button
+              type="button"
+              className="cn-buy-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBuyNow(p);
+              }}
+            >
+              <Zap size={13} /> Buy
+            </button>
           )}
-        </button>
+        </div>
+        {showRemoveWishlist && onToggleWishlist && (
+          <button
+            type="button"
+            className="cn-action-btn danger"
+            style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(p);
+            }}
+          >
+            Remove from Wishlist
+          </button>
+        )}
       </div>
     </article>
   );
