@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const paymentRoutes = require('../../src/routes/payment.routes');
-const shippingRoutes = require('../../src/routes/shipping.routes');
 const adminRoutes = require('../../src/routes/admin.routes');
 const vendorRoutes = require('../../src/routes/vendor.routes');
 const storefrontRoutes = require('../../src/routes/storefront.routes');
@@ -12,7 +11,6 @@ function createTestServer() {
   const app = express();
   app.use(express.json());
   app.use('/api/v1/payments', paymentRoutes);
-  app.use('/api/v1/shipping', shippingRoutes);
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/vendors', vendorRoutes);
   app.use('/api/v1/storefront', storefrontRoutes);
@@ -37,9 +35,6 @@ test('API routes return expected responses and 404 for unknown paths', async () 
     assert.equal(payRes.status, 201);
     const payJson = await payRes.json();
     assert.equal(payJson.success, true);
-
-    const trackRes = await fetch(`${baseUrl}/api/v1/shipping/track/AWB123456`);
-    assert.equal(trackRes.status, 200);
 
     const invalidTicket = await fetch(`${baseUrl}/api/v1/storefront/support-tickets`, {
       method: 'POST',

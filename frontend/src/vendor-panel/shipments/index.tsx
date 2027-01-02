@@ -4,7 +4,7 @@ export default function VendorShipments() {
       <div className="panel-head">
         <div>
           <h2>Shipments</h2>
-          <p>Shiprocket AWB dispatch &amp; tracking status</p>
+          <p>Order dispatch &amp; delivery tracking status</p>
         </div>
       </div>
       <div className="recent-order">
