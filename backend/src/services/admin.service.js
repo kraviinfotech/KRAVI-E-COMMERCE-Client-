@@ -8,7 +8,6 @@ const Review = require('../models/review.model');
 const SupportTicket = require('../models/ticket.model');
 const Setting = require('../models/setting.model');
 const Notification = require('../models/notification.model');
-const { shiprocket } = require('../integrations');
 const { createHttpError, todayLabel } = require('../utils/identifier');
 const { PRODUCT_STATUSES } = require('../constants/roles');
 
@@ -248,11 +247,9 @@ exports.markNotificationRead = async (id) => {
 exports.dispatchOrder = async (orderId) => {
   const order = await Order.findById(orderId);
   if (!order) throw createHttpError(404, 'Order not found');
-  const shipment = await shiprocket.createShipment(order);
   order.status = 'Shipped';
   order.shippedAt = todayLabel();
-  order.shipmentId = shipment.shipmentId || shipment.shipment_id || '';
-  order.awbCode = shipment.awbCode || shipment.awb_code || '';
+  order.shipmentId = `SHP-${Date.now().toString().slice(-6)}`;
   await order.save();
-  return { order, shipment };
+  return { order };
 };

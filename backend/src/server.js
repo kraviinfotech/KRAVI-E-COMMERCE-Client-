@@ -10,7 +10,6 @@ const adminRoutes = require('./routes/admin.routes');
 const orderRoutes = require('./routes/order.routes');
 const uploadRoutes = require('./routes/upload.routes');
 const paymentRoutes = require('./routes/payment.routes');
-const shippingRoutes = require('./routes/shipping.routes');
 const storefrontRoutes = require('./routes/storefront.routes');
 const { getIntegrationsStatus } = require('./integrations');
 const { startNotificationWorker } = require('./workers/notification.worker');
@@ -36,7 +35,6 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/upload', uploadRoutes);
 app.use('/api/v1/payments', paymentRoutes);
-app.use('/api/v1/shipping', shippingRoutes);
 app.use('/api/v1/storefront', storefrontRoutes);
 
 app.use(notFoundHandler);
