@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import Header from './components/Header';
+import Footer from './components/Footer';
 import Home from './pages/Home';
 import ProductList from './pages/ProductList';
 import Management from './pages/Management';
@@ -12,7 +13,9 @@ import ProductDetail from './pages/ProductDetail';
 import Checkout from './pages/Checkout';
 import Support from './pages/Support';
 import ProductCard from './components/ProductCard';
-import { readMarketplace } from './store/marketplaceStore';
+import useMarketplaceSync from './hooks/useMarketplaceSync';
+import { authService } from './services/authService';
+import { clearSession, readSession, saveSession, setLastRole } from './store/authStore';
 
 const CATEGORY_GROUPS = {
   Fashion: ["Men's Fashion", "Women's Fashion", "Kids' Wear"],
@@ -29,7 +32,7 @@ function matchesCategory(productCat, target) {
 }
 
 function App() {
-  const saved = JSON.parse(sessionStorage.getItem('cartnova-session') || 'null');
+  const saved = readSession();
   const [view, setView] = useState(
     decodeURIComponent(location.hash.slice(1)) ||
       (saved?.user?.role === 'vendor'
@@ -58,23 +61,7 @@ function App() {
   const [buyNowItems, setBuyNowItems] = useState(null);
   const [pendingView, setPendingView] = useState(null);
   const [prevView, setPrevView] = useState('home');
-  const [market, setMarket] = useState(() => readMarketplace());
-
-  useEffect(() => {
-    const sync = () => setMarket(readMarketplace());
-    window.addEventListener('cartnova-marketplace-updated', sync);
-    window.addEventListener('storage', sync);
-    let ch;
-    try {
-      ch = new BroadcastChannel('cartnova-sync');
-      ch.onmessage = sync;
-    } catch {}
-    return () => {
-      window.removeEventListener('cartnova-marketplace-updated', sync);
-      window.removeEventListener('storage', sync);
-      ch?.close();
-    };
-  }, []);
+  const market = useMarketplaceSync();
 
   useEffect(() => {
     try {
@@ -131,7 +118,8 @@ function App() {
   const items = searchedCatalog.filter((p) => matchesCategory(p[1], active));
 
   const handleLogout = () => {
-    sessionStorage.removeItem('cartnova-session');
+    if (user?.role) setLastRole(user.role);
+    clearSession();
     setUser(null);
     setSelectedProduct(null);
     route('home');
@@ -271,14 +259,16 @@ function App() {
           setView={route}
           user={user}
           onLogout={handleLogout}
-          onUpdateUser={(nextUser) => {
+          onUpdateUser={async (nextUser) => {
             setUser(nextUser);
+            const curr = readSession() || {};
+            saveSession({ ...curr, user: nextUser });
             try {
-              const curr = JSON.parse(sessionStorage.getItem('cartnova-session') || '{}');
-              sessionStorage.setItem(
-                'cartnova-session',
-                JSON.stringify({ ...curr, user: nextUser })
-              );
+              const res = await authService.updateProfile(nextUser);
+              if (res?.data?.user) {
+                setUser(res.data.user);
+                saveSession({ ...curr, user: res.data.user });
+              }
             } catch {}
           }}
           onBuyAgain={(order) => {
@@ -356,37 +346,7 @@ function App() {
         <Management type={view} setView={route} user={user} onLogout={handleLogout} />
       )}
       {!manage && view !== 'login' && !needsLogin && (
-        <footer className="cn-footer">
-          <div className="cn-footer-grid">
-            <div>
-              <img src="/logo.png" alt="CartNova" style={{ height: 42, marginBottom: 8 }} />
-              <p>Everything You Love, One Place. Quality products from verified sellers across India.</p>
-            </div>
-            <div>
-              <h4>Shop</h4>
-              <button type="button" onClick={() => route('home')}>Home</button>
-              <button type="button" onClick={() => route('listing')}>All Products</button>
-              <button type="button" onClick={() => route('category:Fashion')}>Fashion</button>
-              <button type="button" onClick={() => route('category:Electronics')}>Electronics</button>
-            </div>
-            <div>
-              <h4>Customer</h4>
-              <button type="button" onClick={() => route(user ? 'account' : 'login')}>My Account &amp; Orders</button>
-              <button type="button" onClick={() => route('wishlist')}>My Wishlist</button>
-              <button type="button" onClick={() => route('cart')}>My Cart</button>
-              <button type="button" onClick={() => route('support')}>Help &amp; Support</button>
-            </div>
-            <div>
-              <h4>Sell &amp; Manage</h4>
-              <button type="button" onClick={() => route('login')}>Vendor / Admin Sign In</button>
-              <p style={{ marginTop: 8 }}>Support: +91 98765 43210</p>
-              <p>Code: CNNEW10 (10% OFF)</p>
-            </div>
-          </div>
-          <div className="cn-footer-bottom">
-            © 2026 CartNova Marketplace · All rights reserved.
-          </div>
-        </footer>
+        <Footer route={route} user={user} />
       )}
     </>
   );

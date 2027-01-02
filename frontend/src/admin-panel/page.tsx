@@ -1,3 +1,229 @@
-'use client';import{useState}from'react';import{LayoutDashboard,Package,Users,Store,BarChart3,Settings,Search,Bell,ChevronRight}from'lucide-react';
-const data={Orders:[['#CN-4812','Linen Relaxed Shirt','Aarav Mehta','₹1,299','Processing'],['#CN-4798','Ceramic Calm Mug Set','Isha Kapoor','₹649','Delivered'],['#CN-4755','Wireless Headphones','Rohan Shah','₹2,499','Shipped']],Products:[['Classic Cotton Shirt','Urban Loom','Fashion','₹1,299','84','Active'],['Wireless Headphones','Nova Tech','Electronics','₹2,499','18','Active'],['Ceramic Calm Mug Set','Mitti & Co.','Home & Kitchen','₹649','36','Pending']],Vendors:[['Urban Loom','Fashion','42','₹8,42,900','Active'],['Nova Tech','Electronics','28','₹6,18,400','Active'],['Mitti & Co.','Home & Kitchen','19','₹2,84,920','Review']],Customers:[['Aarav Mehta','aarav@mail.com','12','₹24,900','Active'],['Isha Kapoor','isha@mail.com','8','₹12,650','Active']]};const cols={Orders:['Order ID','Product','Customer','Amount','Status'],Products:['Product','Vendor','Category','Price','Stock','Status'],Vendors:['Vendor','Category','Products','Sales','Status'],Customers:['Customer','Email','Orders','Spent','Status']};
-export default function Admin(){const[tab,setTab]=useState('Dashboard');const nav=[['Dashboard',LayoutDashboard],['Orders',Package],['Products',Store],['Vendors',Users],['Customers',Users],['Reports',BarChart3],['Settings',Settings]];return <div className="admin-shell"><aside className="admin-sidebar"><div className="admin-logo">cart<span>nova</span><small>ADMIN CONSOLE</small></div>{nav.map(([x,I])=><button className={tab===x?'active':''} onClick={()=>setTab(x)}><I size={18}/>{x}</button>)}</aside><main className="admin-content"><header className="admin-topbar"><div className="admin-search"><Search size={18}/><input placeholder="Search orders, products or vendors..."/></div><div className="admin-user"><Bell size={19}/><span className="avatar">CA</span><div><b>CartNova Admin</b><small>Administrator</small></div></div></header><div className="admin-heading"><div><small className="admin-kicker">TUESDAY, 29 DECEMBER 2026</small><h1>{tab}</h1><p>{tab==='Dashboard'?'Here is what is happening across CartNova today.':`Manage your ${tab.toLowerCase()} and keep the marketplace running smoothly.`}</p></div>{tab==='Products'&&<button className="admin-primary">+ Add product</button>}</div>{tab==='Dashboard'?<Dashboard/>:data[tab]?<Table title={tab} columns={cols[tab]} rows={data[tab]}/>:<section className="admin-panel"><h2>{tab}</h2><p>Reports and settings are ready to be configured from this workspace.</p></section>}</main></div>};function Dashboard(){return <><section className="admin-stats">{[['Total sales','₹18,49,200','+12.8%'],['Total orders','1,284','+8.4%'],['Customers','9,420','+16.2%'],['Active vendors','86','+4.6%']].map(x=><div className="admin-stat"><small>{x[0]}</small><h2>{x[1]}</h2><span>{x[2]} this month</span></div>)}</section><section className="admin-grid"><div className="admin-panel sales-panel"><h2>Sales overview</h2><p>Revenue performance over the last 7 months</p><div className="sales-bars">{[48,62,55,78,68,91,76].map(h=><div><span style={{height:`${h}%`}}/></div>)}</div></div><div className="admin-panel"><h2>Recent activity</h2>{['New vendor application approved','Order #CN-4812 received','Product stock is running low'].map(x=><p className="activity">●　{x}<small>Today</small></p>)}</div></section></>};function Table({title,columns,rows}){return <section className="admin-panel table-panel"><div className="panel-head"><div><h2>{title}</h2><p>{rows.length} records found</p></div><button className="table-filter">Filter</button></div><table><thead><tr>{columns.map(x=><th>{x}</th>)}<th/></tr></thead><tbody>{rows.map(row=><tr>{row.map((x,i)=><td>{i===row.length-1?<span className="status">{x}</span>:x}</td>)}<td><ChevronRight size={16}/></td></tr>)}</tbody></table></section>}
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { api } from '../customer-web/lib/api';
+import {
+  LayoutDashboard,
+  Package,
+  Users,
+  Store,
+  BarChart3,
+  Settings as SettingsIcon,
+  Search,
+  Bell,
+  Tag,
+  CreditCard,
+  RotateCcw,
+  MessageSquare,
+  Layers,
+  Image,
+  Boxes,
+  Megaphone,
+  Star,
+  Wallet,
+  LineChart,
+} from 'lucide-react';
+import Dashboard from './dashboard';
+import Orders from './orders';
+import Products from './products';
+import Vendors from './vendors';
+import Customers from './customers';
+import Reports from './reports';
+import Settings from './settings';
+import Analytics from './analytics';
+import Banners from './banners';
+import Categories from './categories';
+import Coupons from './coupons';
+import Inventory from './inventory';
+import Payments from './payments';
+import Promotions from './promotions';
+import Returns from './returns';
+import Reviews from './reviews';
+import Settlements from './settlements';
+import SupportTickets from './support-tickets';
+
+type TabKey =
+  | 'Dashboard'
+  | 'Orders'
+  | 'Products'
+  | 'Vendors'
+  | 'Customers'
+  | 'Categories'
+  | 'Inventory'
+  | 'Payments'
+  | 'Settlements'
+  | 'Returns'
+  | 'Coupons'
+  | 'Promotions'
+  | 'Banners'
+  | 'Reviews'
+  | 'Support'
+  | 'Analytics'
+  | 'Reports'
+  | 'Settings';
+
+const nav: Array<[TabKey, LucideIcon]> = [
+  ['Dashboard', LayoutDashboard],
+  ['Orders', Package],
+  ['Products', Store],
+  ['Vendors', Users],
+  ['Customers', Users],
+  ['Categories', Layers],
+  ['Inventory', Boxes],
+  ['Payments', CreditCard],
+  ['Settlements', Wallet],
+  ['Returns', RotateCcw],
+  ['Coupons', Tag],
+  ['Promotions', Megaphone],
+  ['Banners', Image],
+  ['Reviews', Star],
+  ['Support', MessageSquare],
+  ['Analytics', LineChart],
+  ['Reports', BarChart3],
+  ['Settings', SettingsIcon],
+];
+
+export default function Admin() {
+  const [tab, setTab] = useState<TabKey>('Dashboard');
+  const [search, setSearch] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<
+    Array<{ _id: string; title: string; message: string; isRead: boolean }>
+  >([
+    {
+      _id: 'demo-n1',
+      title: 'Order #CN-4812 accepted',
+      message: 'Urban Loom accepted Denim Jacket — Ready for dispatch',
+      isRead: false,
+    },
+  ]);
+
+  useEffect(() => {
+    api('/admin/notifications')
+      .then((res: any) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setNotifications(res.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  return (
+    <div className="admin-shell">
+      <aside className="admin-sidebar">
+        <div className="admin-logo">
+          cart<span>nova</span>
+          <small>ADMIN CONSOLE</small>
+        </div>
+        {nav.map(([x, Icon]) => (
+          <button
+            type="button"
+            key={x}
+            className={tab === x ? 'active' : ''}
+            onClick={() => setTab(x)}
+          >
+            <Icon size={18} />
+            {x}
+          </button>
+        ))}
+      </aside>
+      <main className="admin-content">
+        <header className="admin-topbar">
+          <div className="admin-search">
+            <Search size={18} />
+            <input
+              placeholder="Search orders, products or vendors..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="admin-user" style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="table-filter"
+              onClick={() => setNotifOpen((o) => !o)}
+              title="Notifications"
+            >
+              <Bell size={17} /> {unreadCount > 0 ? `(${unreadCount})` : ''}
+            </button>
+            {notifOpen && (
+              <div
+                className="admin-panel"
+                style={{
+                  position: 'absolute',
+                  top: 46,
+                  right: 0,
+                  width: 320,
+                  zIndex: 30,
+                  boxShadow: '0 10px 25px rgba(0,0,0,0.12)',
+                }}
+              >
+                <div className="panel-head" style={{ marginBottom: 8 }}>
+                  <b>Notifications</b>
+                  <button
+                    type="button"
+                    className="table-filter"
+                    onClick={() => setNotifOpen(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                {notifications.map((n) => (
+                  <div
+                    key={n._id}
+                    style={{
+                      padding: '8px 0',
+                      borderTop: '1px solid #edf0f5',
+                      fontSize: 12,
+                    }}
+                  >
+                    <b>{n.title}</b>
+                    <p style={{ margin: '4px 0 0', color: '#7b8398' }}>{n.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <span className="avatar">CA</span>
+            <div>
+              <b>CartNova Admin</b>
+              <small>Administrator</small>
+            </div>
+          </div>
+        </header>
+        <div className="admin-heading">
+          <div>
+            <small className="admin-kicker">TUESDAY, 29 DECEMBER 2026</small>
+            <h1>{tab}</h1>
+            <p>
+              {tab === 'Dashboard'
+                ? 'Here is what is happening across CartNova today.'
+                : `Manage your ${tab.toLowerCase()} and keep the marketplace running smoothly.`}
+            </p>
+          </div>
+        </div>
+
+        {tab === 'Dashboard' && <Dashboard />}
+        {tab === 'Orders' && <Orders query={search} />}
+        {tab === 'Products' && <Products query={search} />}
+        {tab === 'Vendors' && <Vendors query={search} />}
+        {tab === 'Customers' && <Customers query={search} />}
+        {tab === 'Categories' && <Categories />}
+        {tab === 'Inventory' && <Inventory />}
+        {tab === 'Payments' && <Payments />}
+        {tab === 'Settlements' && <Settlements />}
+        {tab === 'Returns' && <Returns />}
+        {tab === 'Coupons' && <Coupons />}
+        {tab === 'Promotions' && <Promotions />}
+        {tab === 'Banners' && <Banners />}
+        {tab === 'Reviews' && <Reviews />}
+        {tab === 'Support' && <SupportTickets />}
+        {tab === 'Analytics' && <Analytics />}
+        {tab === 'Reports' && <Reports />}
+        {tab === 'Settings' && <Settings />}
+      </main>
+    </div>
+  );
+}
